@@ -1,5 +1,4 @@
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const prisma = require('../utils/prisma');
 
 async function purchaseItem(req, res) {
   try {
@@ -8,14 +7,29 @@ async function purchaseItem(req, res) {
     const product = await prisma.product.findUnique({ where: { id: productId } });
     console.log('Product price:', product.price); 
 
-    const order = await prisma.order.create({
-      data: { userId, productId, quantity: 1 },
-    });
+    const order = await prisma.$transaction(async (tx) => {
 
-    await prisma.product.update({
-      where: { id: productId },
-      data: { stock: { decrement: 1 } },
-    });
+  const order = await tx.order.create({
+    data: {
+      userId,
+      productId,
+      quantity: 1,
+    },
+  });
+
+  await tx.product.update({
+    where: {
+      id: productId,
+    },
+    data: {
+      stock: {
+        decrement: 1,
+      },
+    },
+  });
+
+  return order;
+});
 
     res.status(201).json({ order });
   } catch (err) {
